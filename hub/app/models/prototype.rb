@@ -12,6 +12,8 @@
 #  local_head_observed_at    :datetime
 #  name                      :string
 #  registered_at             :datetime
+#  remote_head_author        :string
+#  remote_head_sha           :string
 #  replica                   :boolean          default(FALSE), not null
 #  retired_head_sha          :string
 #  start_page                :string(2048)
@@ -91,7 +93,7 @@ class Prototype < ApplicationRecord
     registration_only: false)
     repository.with_lock do
       lock!
-      raise ActiveRecord::RecordNotFound unless reviewable?
+      raise ActiveRecord::RecordNotFound unless prototype_branch?
       return if registration_only && registered?
 
       first_registration = !registered?
@@ -140,7 +142,7 @@ class Prototype < ApplicationRecord
   def register_automatically!(commit_sha:, author:)
     repository.with_lock do
       with_lock do
-        return false unless reviewable?
+        return false unless prototype_branch?
         return false if branch_deleted_at.present?
 
         return true if registered?
@@ -158,9 +160,44 @@ class Prototype < ApplicationRecord
     registered_at.present?
   end
 
-  # Internal Build owners never become reviewable after a default-branch rename.
+  # The self-hosted gallery includes the default branch without registering it.
   def reviewable?
+    return true if repository.self_hosted?
+
+    prototype_branch?
+  end
+
+  def prototype_branch?
     !replica? && repository.prototype_branch?(branch_name)
+  end
+
+  # Binds a manual request to the synchronized head under the same database lock as discovery.
+  def request_self_hosted_build!
+    repository.with_lock do
+      reload
+      raise ActiveRecord::RecordNotFound unless repository.self_hosted? && repository.installation_state == "active" &&
+        branch_deleted_at.nil? && remote_head_sha.present?
+
+      return current_build if current_build&.self_hosted_requested_at && current_build.state.in?(%w[queued running])
+
+      build = builds.find_or_initialize_by(commit_sha: remote_head_sha)
+      if build.new_record?
+        build.update!(number: builds.maximum(:number).to_i + 1, state: "queued", commit_author_name: remote_head_author)
+      end
+      update!(current_build: build)
+      return build if build.state == "successful" ||
+        (build.self_hosted_requested_at && build.state.in?(%w[queued running]))
+
+      build.self_hosted_requested_at = Time.current
+      if build.state.in?(%w[failed superseded])
+        build.assign_attributes(state: "queued", started_at: nil, finished_at: nil, failure_summary: nil,
+          workflow_completed_at: nil, github_artifact_id: nil)
+      end
+      build.save!
+      build.import_start_page_later! if prototype_branch? && start_page_set_at.nil? && build.start_page_checked_at.nil?
+      build.self_hosted_package.enqueue!
+      build
+    end
   end
 
   # Default-branch previews always open at root, even with old prototype metadata.
@@ -170,7 +207,7 @@ class Prototype < ApplicationRecord
 
   # Reports whether a current collaborator may manage this Prototype's share links.
   def share_links_manageable_by?(user, repository_permission:)
-    return false if !reviewable? || repository.local?
+    return false if !prototype_branch? || repository.local?
 
     authorization = repository.authorization
     return false if !authorization.sufficient?(repository_permission, minimum: :read)

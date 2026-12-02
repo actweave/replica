@@ -26,16 +26,25 @@ class Repository::SelfHostedSync < ActiveRecord::AssociatedObject
       end
       heads.each_line do |row|
         branch_name, commit_sha, author = row.scrub.chomp.split("\0", 3)
-        next unless repository.build_branch?(branch_name)
+        author = author.to_s.strip.first(255).presence
 
-        build = repository.branch_presence.record_head!(branch_name:, commit_sha:,
-          observed: observations.delete(branch_name), configuration:, installation:)
-        next unless build
+        observed = observations.delete(branch_name)
+        resume = repository.branch_presence.resume_history?(observed, commit_sha, configuration:)
+        configuration.with_installation!(snapshot: installation) do
+          repository.with_lock do
+            next unless repository.installation_state == "active"
 
-        build.with_lock do
-          build.update!(commit_author_name: author.strip.first(255)) if author.present? && build.commit_author_name.nil?
+            prototype = repository.prototypes.active.find_by(branch_name:)
+            prototype ||= observed if resume
+            prototype ||= repository.prototypes.new(branch_name:)
+            next if prototype.persisted? && prototype.branch_deleted_at.nil? &&
+              prototype.remote_head_sha == commit_sha && prototype.remote_head_author == author
+
+            prototype.update!(remote_head_sha: commit_sha, remote_head_author: author,
+              branch_deleted_at: nil, retired_head_sha: nil,
+              head_observation_revision: prototype.head_observation_revision + 1)
+          end
         end
-        build.self_hosted_package.enqueue!
       end
       configuration.with_installation!(snapshot: installation) do
         observations.each { |name, observed| repository.branch_presence.record_missing!(branch_name: name, observed:) }

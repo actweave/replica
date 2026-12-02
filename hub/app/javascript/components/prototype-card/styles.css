@@ -216,3 +216,17 @@ a.prototype-card__list-owner:focus-visible {
     pointer-events: none;
   }
 }
+
+.prototype-card__branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--hub-fg-muted);
+  font-size: 0.8125rem;
+}
+
+.prototype-card__branch form {
+  position: relative;
+  z-index: 1;
+}

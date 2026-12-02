@@ -60,12 +60,16 @@ class Repository::BranchPresence < ActiveRecord::AssociatedObject
     reference["object"]["sha"]
   end
 
+  def resume_history?(observed, sha, configuration:)
+    return unless observed&.branch_deleted_at.present?
+
+    observed.retired_head_sha.present? && ancestor?(observed.retired_head_sha, sha, configuration:)
+  end
+
   # Checks ancestry outside locks, then accepts it only against the captured owner.
   def record_head!(branch_name:, commit_sha:, observed:, configuration:,
     installation: configuration.installation_snapshot, default_branch: record.default_branch)
-    resume = if observed&.branch_deleted_at.present?
-      observed.retired_head_sha.present? && ancestor?(observed.retired_head_sha, commit_sha, configuration:)
-    end
+    resume = resume_history?(observed, commit_sha, configuration:)
     configuration.with_installation!(snapshot: installation) do
       record.build_discoveries.record! \
         branch_name:,
@@ -83,15 +87,17 @@ class Repository::BranchPresence < ActiveRecord::AssociatedObject
     record.with_lock do
       return if record.local? || record.installation_state != "active" || observed.nil?
 
-      prototype = record.reviewable_prototypes.active.find_by(branch_name:)
+      branches = record.self_hosted? ? record.prototypes : record.reviewable_prototypes
+      prototype = branches.active.find_by(branch_name:)
       return if prototype.nil? || prototype.id != observed.id
 
       prototype.with_lock do
         return if prototype.head_observation_revision != observed.head_observation_revision
 
+        head_sha = prototype.remote_head_sha if record.self_hosted?
         prototype.update! \
           branch_deleted_at: Time.current,
-          retired_head_sha: prototype.current_build&.commit_sha,
+          retired_head_sha: head_sha || prototype.current_build&.commit_sha,
           head_observation_revision: prototype.head_observation_revision + 1
       end
     end

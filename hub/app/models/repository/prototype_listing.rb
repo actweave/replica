@@ -10,11 +10,11 @@ class Repository::PrototypeListing < ActiveRecord::AssociatedObject
     :page, :page_count
 
   # Filters before paging, leaving Build hydration to the selected records.
-  def page(user:, query: nil, author: nil, page: nil)
+  def page(user:, writable: false, query: nil, author: nil, page: nil)
     query = normalized_query(query)
     author = normalized_author(author)
     author_id = author == "me" ? user.id : author.presence&.to_i
-    relation = base
+    relation = base(writable)
     relation = relation.where(author_id:) if author_id
     if query.present?
       relation = relation.left_joins(:author).where \
@@ -28,23 +28,28 @@ class Repository::PrototypeListing < ActiveRecord::AssociatedObject
 
     page_count = [ (matching_count.to_f / PAGE_SIZE).ceil, 1 ].max
     page = [ page ? page.to_i : 1, page_count ].min
-    rows = relation.order(registered_at: :desc, id: :desc)
+    relation = if record.self_hosted?
+      relation.in_order_of(:branch_name, [ record.default_branch ], filter: false).order(:branch_name)
+    else
+      relation.order(registered_at: :desc)
+    end
+    rows = relation.order(id: :desc)
       .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).to_a
 
     Page.new \
       prototypes: rows,
       query:,
       author:,
-      author_user: author_id && User.where(id: base.select(:author_id)).find_by(id: author_id),
+      author_user: author_id && User.where(id: base(writable).select(:author_id)).find_by(id: author_id),
       matching_count:,
       page:,
       page_count:
   end
 
   # Searches all eligible registration authors without enumerating the gallery.
-  def authors(user:, query: nil, cursor: nil)
+  def authors(user:, writable: false, query: nil, cursor: nil)
     query = normalized_query(query)
-    relation = User.where(id: base.select(:author_id)).where.not(id: user.id)
+    relation = User.where(id: base(writable).select(:author_id)).where.not(id: user.id)
     if query.present?
       relation = relation.where \
         "login LIKE :query ESCAPE '\\' OR name LIKE :query ESCAPE '\\'",
@@ -70,7 +75,15 @@ class Repository::PrototypeListing < ActiveRecord::AssociatedObject
   private
 
   # Shares eligibility with the gallery, not all stored branch owners.
-  def base
+  def base(writable)
+    if record.self_hosted?
+      published = record.reviewable_prototypes
+      return published unless writable
+
+      active = record.prototypes.active.where.not(remote_head_sha: nil)
+      return published.or(active)
+    end
+
     record.reviewable_prototypes.active.registered
   end
 

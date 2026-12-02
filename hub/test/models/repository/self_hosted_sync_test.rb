@@ -32,11 +32,11 @@ class Repository::SelfHostedSyncTest < ActiveSupport::TestCase
     remote = prepare_remote(repository)
 
     @configuration.define_singleton_method(:synchronize_repositories!) { nil }
-    assert_enqueued_jobs 2, queue: "self_hosted_builds" do
-      @configuration.discover_builds!(repository)
+    assert_no_difference("Build.count") do
+      assert_no_enqueued_jobs(only: Build::BuildSelfHostedPackageJob) { @configuration.discover_builds!(repository) }
     end
     prototype = repository.prototypes.find_by!(branch_name: "prototype/example")
-    build = prototype.current_build
+    build = prototype.request_self_hosted_build!
     assert_equal git!(remote, "rev-parse", "HEAD"), build.commit_sha
     assert_equal "Example Author", build.commit_author_name
     config = sync.mirror.join("config").read
@@ -52,7 +52,7 @@ class Repository::SelfHostedSyncTest < ActiveSupport::TestCase
     build.self_hosted_package.create!(artifact_store: store)
     assert_equal "successful", build.reload.state, build.failure_summary
     assert store.exist?("builds/#{build.id}/screenshots/desktop.png")
-    failed = repository.replica_build_owner.current_build
+    failed = repository.replica_build_owner.request_self_hosted_build!
     failed.self_hosted_package.create!(artifact_store: store)
     assert_equal "failed", failed.reload.state
     assert_empty store.list("builds/#{failed.id}")
@@ -98,8 +98,11 @@ class Repository::SelfHostedSyncTest < ActiveSupport::TestCase
     store.write("#{prefix}/dist/index.html", source: StringIO.new("retained"))
 
     sync = repository.self_hosted_sync
-    assert_enqueued_jobs 2, queue: "self_hosted_builds" do
+    assert_no_enqueued_jobs(only: Build::BuildSelfHostedPackageJob) do
       sync.synchronize!(configuration: @configuration, installation: @configuration.installation_snapshot)
+    end
+    assert_enqueued_jobs 2, queue: "self_hosted_builds" do
+      [ running, completed, published ].each { |build| build.prototype.request_self_hosted_build! }
     end
     [ running, completed ].each do |build|
       assert_equal "queued", build.reload.state
@@ -124,7 +127,7 @@ class Repository::SelfHostedSyncTest < ActiveSupport::TestCase
     stub_github_installation_token
     sync = repository.self_hosted_sync
     sync.synchronize!(configuration: @configuration, installation: @configuration.installation_snapshot)
-    build = repository.replica_build_owner.current_build
+    build = repository.replica_build_owner.request_self_hosted_build!
     build.workflow_run.record!(run_id: 9001, run_attempt: 1, workflow_url: "#{GITHUB_URL}/example/prototype/actions/runs/9001",
       workflow_created_at: Time.current, stage: "requested", conclusion: nil)
     store = ArtifactStore.new(adapter: ArtifactStore::Local.new(root: @root.join("artifacts")))

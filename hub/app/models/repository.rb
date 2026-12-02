@@ -94,13 +94,21 @@ class Repository < ApplicationRecord
     branch_name != default_branch && !RESERVED_BRANCHES.include?(branch_name)
   end
 
-  # Discovers Builds for the default branch too, but never installation branches.
+  # The Actions runner skips its internal workflow installation branch.
   def build_branch?(branch_name)
-    !RESERVED_BRANCHES.include?(branch_name)
+    self_hosted? || !RESERVED_BRANCHES.include?(branch_name)
   end
 
-  # Keeps internal default-branch Build owners out of every prototype entry point.
+  def self_hosted?
+    !local? && SelfHostedSync.enabled?
+  end
+
+  # Self-hosted branch reviews become accessible at the first successful publication.
   def reviewable_prototypes
+    if self_hosted?
+      return prototypes.where(id: Build.where(state: "successful").select(:prototype_id))
+    end
+
     prototypes.where(replica: false)
       .where.not(branch_name: [ default_branch, *RESERVED_BRANCHES ])
   end

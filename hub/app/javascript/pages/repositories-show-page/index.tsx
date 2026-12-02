@@ -64,7 +64,15 @@ export function RepositoriesShowPage({
       <div className="repository-detail">
         <PrototypeIndexHeader
           action={
-            data.managePrototypesPath ? (
+            data.refreshBranchesPath ? (
+              <form method="post" action={data.refreshBranchesPath}>
+                <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+                <input type="hidden" name="return_to" value="repository" />
+                <Button type="submit" size="small" variant="secondary">
+                  {data.refreshBranchesLabel}
+                </Button>
+              </form>
+            ) : data.managePrototypesPath ? (
               <HubIconButton
                 as="a"
                 href={data.managePrototypesPath}
@@ -212,6 +220,7 @@ export function RepositoriesShowPage({
                 <PrototypeCard
                   key={prototype.id}
                   prototype={prototype}
+                  authenticityToken={data.authenticityToken}
                   passingLabel={data.passingLabel}
                   notPassingLabel={data.notPassingLabel}
                   noBuildLabel={data.noBuildLabel}
@@ -233,6 +242,7 @@ export function RepositoriesShowPage({
                     key={prototype.id}
                     layout="list"
                     prototype={prototype}
+                    authenticityToken={data.authenticityToken}
                     passingLabel={data.passingLabel}
                     notPassingLabel={data.notPassingLabel}
                     noBuildLabel={data.noBuildLabel}

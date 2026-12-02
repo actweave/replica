@@ -405,3 +405,62 @@ export const FreshLocalExample: Story = {
     },
   },
 }
+
+const branchGallery = (
+  [
+    ["main", "Up to date", "Preview a83e61d", "Remote a83e61d", ""],
+    ["design/navigation", "New commits", "Preview b41420c", "Remote c417d9f", "Update build"],
+    ["design/settings", "Not built", "", "Remote d17e82a", "Build"],
+    ["design/dialogs", "Building", "Preview e672bf4", "Remote f34a012", ""],
+    ["design/search", "Build failed", "Preview b218cc1", "Remote a789e22", "Retry build"],
+  ] as const
+).map(([name, status, preview, head, actionLabel], index) => ({
+  ...welcomePrototype,
+  id: String(index + 1),
+  name,
+  author: { avatarUrl: null, label: "Example Author", ownerLabel: "Example Author", url: null },
+  branchName: name,
+  branch: {
+    defaultLabel: index === 0 ? "Default branch" : undefined,
+    status,
+    preview,
+    head,
+    actionLabel,
+    actionPath: actionLabel ? "#" : undefined,
+    failure: status === "Build failed" ? "Self-hosted build failed during npm run" : undefined,
+  },
+  reviewBuild: preview ? welcomePrototype.reviewBuild : undefined,
+  previewFallbackLabel: "No successful Build yet",
+}))
+
+export const OnDemandBranches: Story = {
+  args: {
+    data: {
+      ...data,
+      prototypes: branchGallery,
+      prototypesCountLabel: "5 prototypes",
+      refreshBranchesLabel: "Refresh branches",
+      refreshBranchesPath: "#",
+      managePrototypesPath: undefined,
+      workflowInstallation: undefined,
+    },
+  },
+}
+
+export const ReadOnlyBranches: Story = {
+  args: {
+    data: {
+      ...data,
+      prototypes: branchGallery
+        .filter((item) => item.reviewBuild)
+        .map((item) => ({
+          ...item,
+          branch: { ...item.branch, actionPath: undefined },
+        })),
+      prototypesCountLabel: "4 prototypes",
+      newPrototypePath: null,
+      managePrototypesPath: undefined,
+      workflowInstallation: undefined,
+    },
+  },
+}

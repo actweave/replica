@@ -20,6 +20,29 @@ function navigation(visit = vi.fn(() => Promise.resolve(undefined))) {
 }
 
 describe("usePrototypeListing()", () => {
+  it("refreshes the current page while a build is pending and stops after publication", async () => {
+    vi.useFakeTimers()
+    try {
+      const visit = vi.fn(() => Promise.resolve(undefined))
+      const { rerender } = renderHook(
+        (building: boolean) => usePrototypeListing(prototypeListing, building),
+        { initialProps: true, wrapper: navigation(visit) },
+      )
+      await act(async () => vi.advanceTimersByTimeAsync(5000))
+      expect(visit).toHaveBeenCalledExactlyOnceWith(
+        window.location.pathname + window.location.search,
+        {
+          dataset: { sgReplace: "true" },
+        },
+      )
+      rerender(false)
+      await act(async () => vi.advanceTimersByTimeAsync(10000))
+      expect(visit).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("debounces search but immediately submits author changes and cancels pending edits on reset", async () => {
     vi.useFakeTimers()
     try {

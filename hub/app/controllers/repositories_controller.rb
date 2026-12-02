@@ -23,8 +23,12 @@ class RepositoriesController < SuperglueController
     load_repository_workspace
     return if performed?
 
+    @repository_writable = @repository.authorization.sufficient? \
+      @repository_permission,
+      minimum: :write
     @listing = @repository.prototype_listing.page \
       user: Current.user,
+      writable: @repository_writable,
       query: params[:q],
       author: params[:author],
       page: params[:page]
@@ -40,10 +44,7 @@ class RepositoriesController < SuperglueController
       state: "successful"
     @review_builds = @review_builds.latest_by_prototype.index_by(&:prototype_id)
     @workflow_status = @repository.local? ? :installed : workflow_status(GithubAppConfiguration.current)
-    @repository_writable = @repository.authorization.sufficient? \
-      @repository_permission,
-      minimum: :write
-    if @repository_writable
+    if @repository_writable && !@repository.self_hosted?
       begin
         @recent_branches = @repository.prototype_candidates.recently_active_by \
           Current.user,
@@ -82,8 +83,13 @@ class RepositoriesController < SuperglueController
     else
       return head :service_unavailable unless configuration&.installation_state == "active"
 
-      configuration.discover_builds_later!(repository)
-      head :accepted
+      if repository.self_hosted? && params[:return_to] == "repository"
+        repository.self_hosted_sync.synchronize!(configuration:, installation: configuration.installation_snapshot)
+        redirect_to repository_path(repository.route_id), status: :see_other
+      else
+        configuration.discover_builds_later!(repository)
+        head :accepted
+      end
     end
   rescue LocalDevelopment::Error => error
     if LocalDevelopment.enabled? && repository&.local? &&

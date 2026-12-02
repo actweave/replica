@@ -11,7 +11,7 @@ This document defines the architecture, security boundaries, and staged delivery
 ### Goals
 
 1. **Zero GitHub Actions dependency for connected GitHub repositories**: When `REPLICA_BUILD_RUNNER=self_hosted` is enabled, Hub syncs connected GitHub repositories locally via short-lived GitHub App Installation Tokens and builds/screenshots commits in isolated `git worktree` checkouts inside the container, producing the exact same validated `replica-build-v1` artifacts as `actions/build`.
-2. **Multi-branch isolation & fast rebuilds**: Each pushed branch commit builds in a temporary detached worktree and cleans up immediately after artifact extraction. A persistent npm cache under `storage/` keeps incremental rebuilds fast (~10–30s when dependencies are unchanged) while falling back to online registry fetches (respecting `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`) when dependencies change.
+2. **Multi-branch isolation & fast rebuilds**: Each explicitly requested branch head builds in a temporary detached worktree and cleans up immediately after artifact extraction. A persistent npm cache under `storage/` keeps incremental rebuilds fast (~10–30s when dependencies are unchanged) while falling back to online registry fetches (respecting `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`) when dependencies change.
 3. **Resource & sandbox safety**:
    - Single-concurrency build queue (`self_hosted_builds`, `threads: 1`) so concurrent branch pushes never exhaust memory on small self-hosted servers.
    - Works under `read_only: true` root filesystem, `cap_drop: ALL`, `no-new-privileges: true`, and non-root container UIDs, writing only to mounted `/rails/storage` and `/rails/tmp`.
@@ -46,11 +46,8 @@ This document defines the architecture, security boundaries, and staged delivery
 - Authenticates `git fetch --prune` against `#{Rails.configuration.x.github_url}/#{repository.name_with_owner}.git` using a short-lived GitHub App installation token:
   - Pass credentials via an ephemeral `GIT_ASKPASS` helper or `http.extraheader` via `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` environment variables — **never** embed tokens in remote URLs, `.git/config`, command-line argv, or exception messages (scrub any token occurrence if an error message is captured).
   - Honor `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` (and lowercase equivalents) when fetching over HTTPS.
-- Synchronizes all `refs/heads/*` matching `repository.build_branch?(branch)`:
-  - Records changed branch heads via `repository.build_discoveries.record!(branch_name:, commit_sha:, branch_head: true)`.
-  - Populates `commit_author_name` from `git show -s --format=%an <sha>` when missing.
-  - Enqueues `build.build_self_hosted_package_later!` onto the `self_hosted_builds` queue when `build.state == "queued"`.
-  - Marks deleted branches cleanly consistent with existing branch lifecycle rules.
+- Scans all remote branch heads, including the default branch, and records their commit SHA and author on the branch. Synchronization does not create Builds. Deleted branches retain published previews and comments.
+- Writers and admins can refresh branches and request a Build of the latest synchronized commit. Readers see branches with a successful Build. A pending or failed update leaves the previous successful preview available.
 
 ### 2.3 Triggers & Workflow Banner Behavior
 
@@ -121,7 +118,7 @@ Before deploying to NAS, verify locally on Mac with:
    - `/up` returns HTTP 200;
    - Self-hosted build of a real prototype branch succeeds inside the read-only sandbox;
    - Captured desktop/narrow screenshots render Chinese characters cleanly (no tofu boxes).
-3. **NAS rollout** (only after explicit operator confirmation): Build immutable digest via `Build ActWeave Hub image` workflow, add `REPLICA_BUILD_RUNNER=self_hosted` to NAS `hub.env`, deploy via restricted `nas-compose` gateway, and verify end-to-end push -> auto-build -> preview without GitHub Actions.
+3. **NAS rollout** (only after explicit operator confirmation): Build immutable digest via `Build ActWeave Hub image` workflow, add `REPLICA_BUILD_RUNNER=self_hosted` to NAS `hub.env`, deploy via restricted `nas-compose` gateway, and verify end-to-end push -> sync -> manual build -> preview without GitHub Actions.
 
 ---
 

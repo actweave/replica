@@ -135,6 +135,7 @@ Rails.application.routes.draw do
 
       resources :prototypes, only: :show,
         constraints: { repository_github_id: /\d+/, id: /\d+/ } do
+        resource :self_hosted_build, only: :create
         resources :mention_candidates, only: :index
         resource :registration, only: :update, controller: "prototype_registrations"
         resource :branch_banner_dismissal, only: :create

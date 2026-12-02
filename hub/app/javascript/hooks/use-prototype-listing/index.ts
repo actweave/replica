@@ -5,7 +5,7 @@ import { z } from "zod"
 import type { PrototypeAuthorResults, PrototypeListing } from "@utils/prototype-listing/types"
 
 /** Keeps collection navigation in Superglue and author lookups independently cancellable. */
-export function usePrototypeListing(listing: PrototypeListing) {
+export function usePrototypeListing(listing: PrototypeListing, buildPending = false) {
   const { visit } = useContext(NavigationContext)
   const [query, setQuery] = useState(listing.query)
   const [pending, setPending] = useState(false)
@@ -101,6 +101,17 @@ export function usePrototypeListing(listing: PrototypeListing) {
     },
     [cancelTimer, visit],
   )
+
+  useEffect(() => {
+    if (!buildPending || pending || error) return
+
+    const interval = window.setInterval(() => {
+      if (!document.hidden && !editing.current) {
+        navigate(window.location.pathname + window.location.search, true)
+      }
+    }, 5000)
+    return () => window.clearInterval(interval)
+  }, [buildPending, pending, error, navigate])
 
   const applyFilters = useCallback(
     (nextQuery: string, nextAuthor: string, replace = false) => {

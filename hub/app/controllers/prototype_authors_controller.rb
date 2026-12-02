@@ -11,6 +11,7 @@ class PrototypeAuthorsController < ApplicationController
 
     page = @repository.prototype_listing.authors \
       user: Current.user,
+      writable: @repository.authorization.sufficient?(@repository_permission, minimum: :write),
       query: params[:q],
       cursor: params[:cursor]
     response.headers["Cache-Control"] = "private, no-store"

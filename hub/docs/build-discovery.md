@@ -1,6 +1,6 @@
 # Build discovery
 
-Hub records each non-default branch as a Prototype candidate and builds the repository's default branch for **Templates**. When either branch points to a new commit, Hub creates one Build record for the exact commit. In the GitHub-backed flow, Hub follows the matching GitHub Actions run and stores its output. Only prototype branches registered by a repository writer appear in the gallery. Production usually learns about branch changes from GitHub notifications; GitHub-backed development and recovery use polling.
+With the default GitHub Actions runner, Hub records each non-default branch as a Prototype candidate and builds the repository's default branch for **Templates**. When either branch points to a new commit, Hub creates one Build record for the exact commit. In the GitHub-backed flow, Hub follows the matching GitHub Actions run and stores its output. Only prototype branches registered by a repository writer appear in the gallery. Production usually learns about branch changes from GitHub notifications; GitHub-backed development and recovery use polling.
 
 ```text
 New commit on a prototype branch
@@ -15,6 +15,10 @@ Hub finds the matching GitHub Actions run
         |
         +-- run succeeds -> Hub stores its files -> reviewers can open the preview
 ```
+
+## Self-hosted builds
+
+For connected GitHub repositories using `REPLICA_BUILD_RUNNER=self_hosted`, push deliveries and the five-minute discovery job synchronize branch names, head commits and authors. Writers can also use **Refresh branches**. From the repository page, choose **Build**, **Update build** or **Retry build** to package the synchronized commit. The default branch follows the same review flow. Readers can open successful previews and their history, including retained previews after a branch is deleted.
 
 ## Matching Builds
 

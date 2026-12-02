@@ -22,6 +22,8 @@ export interface RepositoriesShowPageData extends RepositoryWorkspaceData {
   noBuildLabel: string
   noSearchResultsHeading: string
   noSearchResultsDescription: string
+  refreshBranchesPath?: string
+  refreshBranchesLabel?: string
   managePrototypesLabel?: string
   managePrototypesPath?: string
   notice?: string | null

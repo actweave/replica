@@ -1,0 +1,34 @@
+head_sha = prototype.remote_head_sha
+pending = latest_build&.self_hosted_requested_at && latest_build.state.in?(%w[queued running])
+failed = latest_build&.state == "failed" && latest_build.commit_sha == head_sha
+state = if prototype.branch_deleted_at
+  :deleted
+elsif pending
+  latest_build.state
+elsif failed
+  :failed
+elsif review_build && review_build.commit_sha == head_sha
+  :current
+elsif review_build && head_sha
+  :outdated
+elsif review_build
+  :built
+else
+  :unbuilt
+end
+
+json.branch do
+  json.status t("branches.#{state}")
+  json.buildPending true if pending
+  json.defaultLabel t("branches.default") if prototype.branch_name == @repository.default_branch && !prototype.branch_deleted_at
+  json.head t("branches.head", sha: head_sha.first(7)) if head_sha && !prototype.branch_deleted_at
+  json.preview t("branches.preview", sha: review_build.commit_sha.first(7)) if review_build
+  if failed && latest_build.self_hosted?
+    json.failure latest_build.failure_summary
+  end
+  if @repository_writable && head_sha && !prototype.branch_deleted_at && !pending && state != :current
+    json.actionPath repository_prototype_self_hosted_build_path(@repository.route_id, prototype)
+    action = failed ? :retry : (review_build ? :update : :build)
+    json.actionLabel t("branches.#{action}")
+  end
+end

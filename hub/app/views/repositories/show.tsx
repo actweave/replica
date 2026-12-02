@@ -9,7 +9,8 @@ import type { RepositoriesShowPageData } from "@pages/repositories-show-page/typ
 
 export default function RepositoriesShowView() {
   const data = useRepositoryInbox(usePageData<RepositoriesShowPageData>())
-  const controls = usePrototypeListing(data.listing)
+  const buildPending = data.prototypes.some((prototype) => prototype.branch?.buildPending)
+  const controls = usePrototypeListing(data.listing, buildPending)
   const managingPrototypes = useSelector(
     (state: AppState) => state.navigationRequest.path === data.managePrototypesPath,
   )

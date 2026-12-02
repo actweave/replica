@@ -237,7 +237,7 @@ class ShareLink < ApplicationRecord
     expiration = effective_expires_at
     SharingSetting.enabled? && revoked_at.nil? && (expiration.nil? || expiration > time) &&
       build.state == "successful" &&
-      prototype.reviewable? &&
+      prototype.prototype_branch? &&
       prototype.repository.installation_state == "active" &&
       !prototype.repository.local? &&
       GithubAppConfiguration.current&.installation_state == "active"
@@ -275,7 +275,7 @@ class ShareLink < ApplicationRecord
 
   # Default-branch Builds must never acquire a public share link.
   def prototype_is_reviewable
-    errors.add(:prototype, "must be a reviewable branch") unless prototype&.reviewable?
+    errors.add(:prototype, "must be a reviewable branch") unless prototype&.prototype_branch?
   end
 
   # Local Builds are private to the developer session, not public shares.

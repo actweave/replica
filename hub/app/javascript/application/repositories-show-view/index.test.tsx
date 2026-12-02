@@ -9,6 +9,7 @@ import RepositoriesShowView from "../../../views/repositories/show"
 
 const state = vi.hoisted(() => ({
   data: {
+    prototypes: [],
     managePrototypesPath: "/repositories/1/prototypes/manage",
   },
 }))

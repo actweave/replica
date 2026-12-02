@@ -46,7 +46,11 @@ class PrototypesController < SuperglueController
   # Returns the requested successful Build or the latest successful Build.
   def selected_build
     builds = @prototype.builds.where(state: "successful")
-    return builds.chronological.first if !params.key?(:build)
+    if !params.key?(:build)
+      return @latest_build if @repository.self_hosted? && @latest_build&.state == "successful"
+
+      return builds.chronological.first
+    end
 
     number = params[:build]
     if !number.is_a?(String) || !number.match?(/\A[1-9]\d*\z/)

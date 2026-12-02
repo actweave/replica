@@ -19,6 +19,7 @@
 #  number                      :integer          not null
 #  previous_commit_sha         :string
 #  self_hosted                 :boolean          default(FALSE), not null
+#  self_hosted_requested_at    :datetime
 #  start_page_checked_at       :datetime
 #  started_at                  :datetime
 #  state                       :string           default("queued"), not null
@@ -278,7 +279,10 @@ class Build < ApplicationRecord
     # A runner switch may release a completed workflow before its importer claims a GitHub artifact.
     releasing_workflow = Repository::SelfHostedSync.enabled? && will_save_change_to_state?(from: "running", to: "queued") &&
       workflow_completed_at.nil? && attribute_in_database(:github_artifact_id).nil?
+    retrying_failed = prototype.repository.self_hosted? && self_hosted_requested_at.present? &&
+      will_save_change_to_state?(from: "failed", to: "queued") && github_artifact_id.nil? && workflow_completed_at.nil?
     %i[workflow_completed_at github_artifact_id].each do |attribute|
+      next if retrying_failed
       next if attribute == :workflow_completed_at && releasing_workflow
 
       changed = public_send("will_save_change_to_#{attribute}?")

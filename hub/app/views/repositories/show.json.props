@@ -20,7 +20,7 @@ json.repositorySelectorLabel t \
 json.repositoryMenuLabel t("repository_workspace.repositories")
 json.navigationLabel t("repository_workspace.navigation")
 json.newPrototypeLabel t("repository_workspace.new_prototype")
-json.newPrototypePath repository_new_prototype_path(@repository.route_id)
+json.newPrototypePath repository_new_prototype_path(@repository.route_id) unless @repository.self_hosted? && !@repository_writable
 json.prototypesLabel t("repository_workspace.prototypes")
 json.prototypesPath repository_path(@repository.route_id)
 json.partial! partial: "shared/analytics_navigation"
@@ -52,7 +52,14 @@ json.passingLabel t("repositories.show.passing")
 json.notPassingLabel t("repositories.show.not_passing")
 json.noBuildLabel t("repositories.show.no_build")
 json.emptyHeading t("repositories.show.empty_heading")
-json.emptyLabel t(@repository.local? ? "repositories.show.local_empty" : "repositories.show.empty")
+empty_key = if @repository.self_hosted?
+  "branches.empty"
+elsif @repository.local?
+  "repositories.show.local_empty"
+else
+  "repositories.show.empty"
+end
+json.emptyLabel t(empty_key)
 json.buildPrototypeLabel t("repositories.show.build_prototype")
 
 listing_params = { q: @listing.query.presence, author: @listing.author.presence }.compact
@@ -83,7 +90,10 @@ json.listing do
   end
 end
 
-if @repository_writable
+if @repository_writable && @repository.self_hosted?
+  json.refreshBranchesPath poll_repository_path(@repository.route_id)
+  json.refreshBranchesLabel t("branches.refresh")
+elsif @repository_writable
   json.managePrototypesPath repository_prototype_management_path(@repository.route_id)
   json.managePrototypesLabel t("repositories.show.manage_prototypes")
   json.recentBranches do
@@ -123,7 +133,10 @@ if !@repository.local? && ![ :current, :present ].include?(@workflow_status)
       json.description t("repositories.show.workflow.different")
       json.actionLabel t("repositories.show.workflow.update")
       json.createPath repository_workflow_installation_path(@repository.route_id)
-    elsif @repository_writable
+    elsif @repository_writable && @repository.self_hosted?
+  json.refreshBranchesPath poll_repository_path(@repository.route_id)
+  json.refreshBranchesLabel t("branches.refresh")
+elsif @repository_writable
       json.state "installable"
       json.description t("repositories.show.workflow.missing")
       json.actionLabel t("repositories.show.workflow.install")
@@ -146,14 +159,26 @@ json.prototypes do
   json.array! @prototypes do |prototype|
     latest_build = @latest_builds[prototype.id]
     review_build = @review_builds[prototype.id]
+    review_build = latest_build if @repository.self_hosted? && latest_build&.state == "successful"
 
     json.id prototype.id.to_s
     json.branchName prototype.branch_name
-    json.name prototype.name
+    json.name(@repository.self_hosted? ? prototype.branch_name : prototype.name)
     json.description prototype.description
     json.path repository_prototype_path(@repository.route_id, prototype)
 
-    if @repository.local?
+    if @repository.self_hosted?
+      json.partial! partial: "repositories/branch", locals: { prototype:, latest_build:, review_build: }
+    end
+
+    if @repository.self_hosted? && prototype.remote_head_author.present?
+      json.author do
+        json.avatarUrl nil
+        json.label prototype.remote_head_author
+        json.ownerLabel prototype.remote_head_author
+        json.url nil
+      end
+    elsif @repository.local?
       json.author do
         json.avatarUrl User::LOCAL_AVATAR_URL
         json.label t("repositories.show.card_author", login: Current.user.login)

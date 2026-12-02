@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon, GitBranchIcon } from "@primer/octicons-react"
-import { Label } from "@primer/react-brand/esm"
+import { Button, Label } from "@primer/react-brand/esm"
 
 import { BuildStateLabel } from "@components/build-state-label"
 import { HubUserAvatar } from "@components/hub-user-avatar"
@@ -11,12 +11,14 @@ import "./styles.css"
 
 /** Shows one prototype branch and its latest reviewable Build. */
 export function PrototypeCard({
+  authenticityToken,
   layout = "gallery",
   prototype,
   passingLabel,
   notPassingLabel,
   noBuildLabel,
 }: {
+  authenticityToken?: string
   layout?: "gallery" | "list"
   prototype: PrototypeCardData
   passingLabel: string
@@ -42,10 +44,32 @@ export function PrototypeCard({
       )}
     </div>
   )
-  const title = (
-    <a href={prototype.path} data-sg-visit="true" className="prototype-card__review-link">
-      {prototype.name}
-    </a>
+  const branch = prototype.branch
+  const title =
+    branch && !prototype.reviewBuild ? (
+      prototype.name
+    ) : (
+      <a href={prototype.path} data-sg-visit="true" className="prototype-card__review-link">
+        {prototype.name}
+      </a>
+    )
+
+  const branchDetails = branch && (
+    <div className="prototype-card__branch">
+      {branch.defaultLabel && <Label size="small">{branch.defaultLabel}</Label>}
+      <strong>{branch.status}</strong>
+      {branch.head && <code>{branch.head}</code>}
+      {branch.preview && <code>{branch.preview}</code>}
+      {branch.failure && <span>{branch.failure}</span>}
+      {branch.actionPath && (
+        <form method="post" action={branch.actionPath}>
+          <input type="hidden" name="authenticity_token" value={authenticityToken} />
+          <Button type="submit" variant="secondary" size="small">
+            {branch.actionLabel}
+          </Button>
+        </form>
+      )}
+    </div>
   )
 
   if (layout === "list") {
@@ -87,7 +111,7 @@ export function PrototypeCard({
             </span>
           )}
         </td>
-        <td>{buildStatus}</td>
+        <td>{branchDetails ?? buildStatus}</td>
       </tr>
     )
   }
@@ -127,6 +151,7 @@ export function PrototypeCard({
 
         <ArrowUpRightIcon className="prototype-card__arrow" size={16} aria-hidden="true" />
       </div>
+      {branchDetails}
     </section>
   )
 }

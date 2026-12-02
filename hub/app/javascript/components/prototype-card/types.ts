@@ -7,6 +7,16 @@ export interface PrototypeCardData {
     ownerLabel: string
     url: string | null
   }
+  branch?: {
+    status: string
+    buildPending?: boolean
+    defaultLabel?: string
+    head?: string
+    preview?: string
+    failure?: string
+    actionPath?: string
+    actionLabel?: string
+  }
   branchName: string
   name: string
   description: string | null

@@ -1,0 +1,18 @@
+en:
+  branches:
+    refresh: "Refresh branches"
+    default: "Default branch"
+    head: "Remote %{sha}"
+    preview: "Preview %{sha}"
+    deleted: "Branch deleted"
+    queued: "Queued"
+    running: "Building"
+    failed: "Build failed"
+    current: "Up to date"
+    outdated: "New commits"
+    built: "Built"
+    unbuilt: "Not built"
+    retry: "Retry build"
+    update: "Update build"
+    build: "Build"
+    empty: "Branches appear after synchronization."
